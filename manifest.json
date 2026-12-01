@@ -1,0 +1,12 @@
+
+{
+  "name": "MY CINEMA",
+  "short_name": "MY CINEMA",
+  "description": "แอปดูหนังส่วนตัว",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#101014",
+  "theme_color": "#e50914"
+}
