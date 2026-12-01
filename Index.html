@@ -1,0 +1,202 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Cinema</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101014;color:white;font-family:Arial,sans-serif}
+header{padding:20px;background:#19191f;position:sticky;top:0}
+h1{margin:0;color:#e50914}
+main{padding:16px;max-width:1000px;margin:auto}
+input,button{width:100%;padding:12px;margin:5px 0;border-radius:8px}
+input{background:#24242c;border:1px solid #444;color:white}
+button{background:#e50914;color:white;border:0;font-weight:bold;cursor:pointer}
+.player{width:100%;background:black;border-radius:10px;overflow:hidden}
+video{width:100%;max-height:65vh}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.movie{background:#202027;border-radius:10px;overflow:hidden}
+.movie img{width:100%;aspect-ratio:2/3;object-fit:cover;background:#333}
+.movie h3{padding:0 10px;overflow-wrap:anywhere}
+.movie button{width:calc(100% - 16px);margin:4px 8px 8px}
+.hint{color:#bbb;font-size:13px;line-height:1.6}
+@media(min-width:650px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header><h1>MY CINEMA</h1>
+<div>คลังหนังส่วนตัวของคุณ</div></header>
+<main>
+<h2>กำลังรับชม</h2>
+<div class="player">
+<video id="video" controls playsinline
+webkit-playsinline></video>
+</div>
+<p id="status" class="hint">เลือกหนังเพื่อเริ่มรับชม</p>
+
+<h2>เพิ่มหนังจากลิงก์</h2>
+<input id="title" placeholder="ชื่อหนัง">
+<input id="url" type="url" placeholder="ลิงก์ M3U8 หรือ MP4">
+<input id="poster" type="url" placeholder="ลิงก์รูปปกหนัง (ไม่บังคับ)">
+<button onclick="addMovie()">+ เพิ่มหนังเข้าคลัง</button>
+<p class="hint">
+รองรับ URL วิดีโอโดยตรงที่เข้าถึงได้และมีสิทธิ์รับชม
+ลิงก์จากเว็บไซต์ทั่วไปอาจไม่ใช่ลิงก์วิดีโอโดยตรง
+</p>
+
+<h2>หนังของฉัน</h2>
+<div id="movies" class="grid"></div>
+</main>
+<script>
+const KEY = "myCinemaMovies";
+const video = document.getElementById("video");
+const statusBox = document.getElementById("status");
+let hls = null;
+let movies = loadMovies();
+
+function loadMovies(){
+  try {
+    return JSON.parse(localStorage.getItem(KEY) || "[]");
+  } catch(e) {
+    return [];
+  }
+}
+
+function saveMovies(){
+  localStorage.setItem(KEY, JSON.stringify(movies));
+}
+
+function safeUrl(value){
+  try {
+    const u = new URL(value);
+    return ["https:", "http:"].includes(u.protocol) ? u.href : "";
+  } catch(e) {
+    return "";
+  }
+}
+
+function addMovie(){
+  const title = document.getElementById("title").value.trim();
+  const url = safeUrl(document.getElementById("url").value.trim());
+  const posterInput = document.getElementById("poster").value.trim();
+  const poster = posterInput ? safeUrl(posterInput) : "";
+
+  if(!title || !url){
+    alert("กรุณากรอกชื่อหนังและลิงก์วิดีโอ");
+    return;
+  }
+  if(posterInput && !poster){
+    alert("ลิงก์รูปปกไม่ถูกต้อง");
+    return;
+  }
+
+  movies.unshift({
+    id: Date.now(),
+    title,
+    url,
+    poster
+  });
+
+  try {
+    saveMovies();
+  } catch(e) {
+    movies.shift();
+    alert("บันทึกไม่สำเร็จ พื้นที่จัดเก็บอาจเต็ม");
+    return;
+  }
+
+  renderMovies();
+  document.getElementById("title").value = "";
+  document.getElementById("url").value = "";
+  document.getElementById("poster").value = "";
+}
+
+function playMovie(movie){
+  if(hls){
+    hls.destroy();
+    hls = null;
+  }
+
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+
+  const isHls = /\.m3u8(?:$|[?#])/i.test(movie.url);
+
+  statusBox.textContent = "กำลังเปิด: " + movie.title;
+
+  if(isHls && window.Hls && Hls.isSupported()){
+    hls = new Hls();
+    hls.loadSource(movie.url);
+    hls.attachMedia(video);
+
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      video.play().catch(() => {
+        statusBox.textContent =
+          "พร้อมเล่นแล้ว กดปุ่มเล่นบนวิดีโอ";
+      });
+    });
+
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      if(data.fatal){
+        statusBox.textContent =
+          "เล่นไม่ได้ ตรวจสอบลิงก์ เซิร์ฟเวอร์ หรือ CORS";
+      }
+    });
+  } else {
+    video.src = movie.url;
+    video.load();
+    video.play().catch(() => {
+      statusBox.textContent =
+        "กดเล่นอีกครั้ง หรือตรวจสอบว่าลิงก์รองรับเบราว์เซอร์หรือไม่";
+    });
+  }
+}
+
+function renderMovies(){
+  const root = document.getElementById("movies");
+  root.replaceChildren();
+
+  movies.forEach(movie => {
+    const card = document.createElement("div");
+    card.className = "movie";
+
+    const img = document.createElement("img");
+    img.alt = "โปสเตอร์ " + movie.title;
+    img.src = movie.poster ||
+      "https://placehold.co/300x450/202027/ffffff?text=MY+CINEMA";
+    img.onerror = () => {
+      img.onerror = null;
+      img.removeAttribute("src");
+    };
+
+    const title = document.createElement("h3");
+    title.textContent = movie.title;
+
+    const play = document.createElement("button");
+    play.textContent = "▶ ดูหนัง";
+    play.onclick = () => playMovie(movie);
+
+    const remove = document.createElement("button");
+    remove.textContent = "ลบออกจากคลัง";
+    remove.style.background = "#444";
+    remove.onclick = () => {
+      if(confirm("ลบ " + movie.title + " ออกจากคลัง?")){
+        movies = movies.filter(m => m.id !== movie.id);
+        saveMovies();
+        renderMovies();
+      }
+    };
+
+    card.append(img, title, play, remove);
+    root.append(card);
+  });
+}
+
+renderMovies();
+</script>
+</body>
+</html>
